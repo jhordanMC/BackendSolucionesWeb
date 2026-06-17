@@ -2,6 +2,8 @@ package com.solwebp.upn.backend.service;
 
 import com.solwebp.upn.backend.repository.AuthRepository;
 import com.solwebp.upn.backend.util.JwtUtil;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,6 +20,8 @@ import java.util.Map;
 
 @Service
 public class AuthService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     private final AuthRepository  authRepo;
     private final PasswordEncoder passwordEncoder;
@@ -65,7 +69,7 @@ public class AuthService {
     public void iniciarLogin(String correo, String contrasena) {
 
         Map<String, Object> res = authRepo.login(correo, contrasena);
-        System.out.println("LOGIN MAPA COMPLETO: " + res);
+        log.debug("LOGIN MAPA COMPLETO: {}", res);
 
         switch (toInt(res.get("P_RESULTADO"))) {
             case 1  -> throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credenciales incorrectas.");
@@ -76,7 +80,7 @@ public class AuthService {
                 if (!passwordEncoder.matches(contrasena, hashGuardado)) {
                     throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credenciales incorrectas.");
                 }
-                System.out.println("HASH OK, llamando reenviarCodigo...");
+                log.debug("HASH OK, llamando reenviarCodigo...");
                 // Llamar reenviarCodigo en transacción separada
                 reenviarCodigo(correo);
             }
@@ -87,7 +91,7 @@ public class AuthService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void reenviarCodigoInterno(String correo) {
         Map<String, Object> res = authRepo.reenviarCodigo(correo);
-        System.out.println("REENVIAR MAPA: " + res);
+        log.debug("REENVIAR MAPA: {}", res);
 
         switch (toInt(res.get("P_RESULTADO"))) {
             case 0  -> enviarCodigo(correo, (String) res.get("P_MENSAJE"));

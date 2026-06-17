@@ -26,7 +26,7 @@ public class JwtUtil {
                 .setSubject(String.valueOf(idUsuario))
                 .claim("idRol",     idRol)
                 .claim("nombres",   nombres)
-                .claim("rol",       "ROLE_" + nombreRol.toUpperCase()) // ROLE_USUARIO, ROLE_ADMINISTRADOR, ROLE_OPERADOR
+                .claim("rol",       nombreRol) 
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(System.currentTimeMillis() + expirationMs))
                 .signWith(getKey(), SignatureAlgorithm.HS256)

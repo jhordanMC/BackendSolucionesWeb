@@ -1,6 +1,7 @@
 package com.solwebp.upn.backend.config;
 
 import com.solwebp.upn.backend.util.JwtFilter;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -32,6 +33,15 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
+    // Evita que Spring Boot registre JwtFilter como servlet filter adicional.
+    // Debe ejecutarse SOLO dentro del chain de Spring Security (addFilterBefore).
+    @Bean
+    public FilterRegistrationBean<JwtFilter> jwtFilterRegistration(JwtFilter filter) {
+        FilterRegistrationBean<JwtFilter> bean = new FilterRegistrationBean<>(filter);
+        bean.setEnabled(false);
+        return bean;
+    }
+
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
@@ -39,6 +49,10 @@ public class SecurityConfig {
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .sessionManagement(session -> session
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+            )
+            .exceptionHandling(ex -> ex
+                .authenticationEntryPoint((req, res, e) ->
+                    res.sendError(jakarta.servlet.http.HttpServletResponse.SC_UNAUTHORIZED, "No autenticado"))
             )
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(
@@ -50,9 +64,9 @@ public class SecurityConfig {
                     "/api/v1/auth/validar-token",
                     "/api/v1/auth/reset-password"
                 ).permitAll()
-                .anyRequest().authenticated()   // ← ahora sí protegido
+                .requestMatchers("/api/v1/admin/**").hasAuthority("Administrador")
+                .anyRequest().authenticated()
             )
-            // ← registrar el filtro JWT antes del filtro de autenticación
             .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
@@ -61,8 +75,8 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of("http://localhost:4200"));
-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        config.setAllowedOrigins(List.of("http://localhost:4200", "https://lemon-dune-01393290f.7.azurestaticapps.net"));
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);

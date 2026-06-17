@@ -1,8 +1,10 @@
 package com.solwebp.upn.backend.service;
 
 import com.solwebp.upn.backend.repository.PerfilRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
 
@@ -24,9 +26,9 @@ public class PerfilService {
         int resultado = ((Number) res.get("P_RESULTADO")).intValue();
 
         if (resultado == 1)
-            throw new RuntimeException("Usuario no encontrado.");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado.");
         if (resultado == 99)
-            throw new RuntimeException("Error interno al obtener el perfil.");
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Error interno al obtener el perfil.");
 
         return Map.of(
             "nombres",       str(res.get("P_NOMBRES")),
@@ -55,11 +57,11 @@ public class PerfilService {
         int resultado = ((Number) res.get("P_RESULTADO")).intValue();
 
         if (resultado == 1)
-            throw new RuntimeException("Usuario no encontrado.");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado.");
         if (resultado == 2)
-            throw new RuntimeException("El documento ya está registrado por otro usuario.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "El documento ya está registrado por otro usuario.");
         if (resultado == 99)
-            throw new RuntimeException("Error interno al actualizar el perfil.");
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Error interno al actualizar el perfil.");
     }
 
     // ── Cambiar contraseña ───────────────────────────────────────────
@@ -71,14 +73,14 @@ public class PerfilService {
         int resultado = ((Number) res.get("P_RESULTADO")).intValue();
 
         if (resultado == 1)
-            throw new RuntimeException("Usuario no encontrado.");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado.");
         if (resultado == 99)
-            throw new RuntimeException("Error interno al cambiar la contraseña.");
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Error interno al cambiar la contraseña.");
 
         // 2. Validar contraseña actual con BCrypt
         String hashActual = (String) res.get("P_HASH_ACTUAL");
         if (!passwordEncoder.matches(contrasenaActual, hashActual))
-            throw new RuntimeException("La contraseña actual es incorrecta.");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "La contraseña actual es incorrecta.");
 
         // 3. Guardar nuevo hash
         String nuevoHash = passwordEncoder.encode(contrasenaNueva);
