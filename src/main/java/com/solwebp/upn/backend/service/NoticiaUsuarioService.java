@@ -5,7 +5,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.sql.Clob;
 import java.sql.Date;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -207,7 +209,12 @@ public class NoticiaUsuarioService {
     }
 
     private String str(Object val) {
-        return val != null ? val.toString() : "";
+        if (val == null) return "";
+        if (val instanceof Clob clob) {
+            try { return clob.getSubString(1, (int) clob.length()); }
+            catch (SQLException e) { return ""; }
+        }
+        return val.toString();
     }
 
     private Object mapFecha(Object val) {
