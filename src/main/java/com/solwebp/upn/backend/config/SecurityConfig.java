@@ -1,5 +1,6 @@
 package com.solwebp.upn.backend.config;
 
+import com.solwebp.upn.backend.util.AuditoriaContextFilter;
 import com.solwebp.upn.backend.util.JwtFilter;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -23,9 +24,11 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtFilter jwtFilter;
+    private final AuditoriaContextFilter auditoriaContextFilter;
 
-    public SecurityConfig(JwtFilter jwtFilter) {
+    public SecurityConfig(JwtFilter jwtFilter, AuditoriaContextFilter auditoriaContextFilter) {
         this.jwtFilter = jwtFilter;
+        this.auditoriaContextFilter = auditoriaContextFilter;
     }
 
     @Bean
@@ -38,6 +41,16 @@ public class SecurityConfig {
     @Bean
     public FilterRegistrationBean<JwtFilter> jwtFilterRegistration(JwtFilter filter) {
         FilterRegistrationBean<JwtFilter> bean = new FilterRegistrationBean<>(filter);
+        bean.setEnabled(false);
+        return bean;
+    }
+
+    // Mismo motivo: AuditoriaContextFilter debe ir SOLO dentro del chain de
+    // Spring Security, justo después de JwtFilter, no como servlet filter aparte.
+    @Bean
+    public FilterRegistrationBean<AuditoriaContextFilter> auditoriaContextFilterRegistration(
+            AuditoriaContextFilter filter) {
+        FilterRegistrationBean<AuditoriaContextFilter> bean = new FilterRegistrationBean<>(filter);
         bean.setEnabled(false);
         return bean;
     }
@@ -67,7 +80,10 @@ public class SecurityConfig {
                 .requestMatchers("/api/v1/admin/**").hasAuthority("Administrador")
                 .anyRequest().authenticated()
             )
-            .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
+            // Orden importa: primero autentica el JWT, luego setea el contexto
+            // de auditoría en Oracle con el id_usuario ya resuelto del token.
+            .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+            .addFilterAfter(auditoriaContextFilter, JwtFilter.class);
 
         return http.build();
     }

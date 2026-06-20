@@ -27,9 +27,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JavaMailSender  mailSender;
     private final JwtUtil         jwtUtil;
-
-    @Value("${app.frontend-url}")
-    private String frontendUrl;
+    private String frontendUrl="https://lemon-dune-01393290f.7.azurestaticapps.net/#/";
 
     public AuthService(AuthRepository authRepo, PasswordEncoder passwordEncoder,
                        JavaMailSender mailSender, JwtUtil jwtUtil) {
