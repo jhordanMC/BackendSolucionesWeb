@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -27,7 +28,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JavaMailSender  mailSender;
     private final JwtUtil         jwtUtil;
-    private String frontendUrl="https://lemon-dune-01393290f.7.azurestaticapps.net/#/";
+    private String frontendUrl = "https://lemon-dune-01393290f.7.azurestaticapps.net/#/";
 
     public AuthService(AuthRepository authRepo, PasswordEncoder passwordEncoder,
                        JavaMailSender mailSender, JwtUtil jwtUtil) {
@@ -61,13 +62,14 @@ public class AuthService {
 
     // ============================================
     // PASO 1 — Login: valida credenciales y envía código 2FA
+    // Un solo viaje a Oracle (SP_LOGIN_Y_GENERAR_CODIGO)
     // ============================================
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void iniciarLogin(String correo, String contrasena) {
 
-        Map<String, Object> res = authRepo.login(correo, contrasena);
-        log.debug("LOGIN MAPA COMPLETO: {}", res);
+        Map<String, Object> res = authRepo.loginYGenerarCodigo(correo);
+        log.debug("LOGIN_Y_GENERAR MAPA: {}", res);
 
         switch (toInt(res.get("P_RESULTADO"))) {
             case 1  -> throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credenciales incorrectas.");
@@ -78,22 +80,11 @@ public class AuthService {
                 if (!passwordEncoder.matches(contrasena, hashGuardado)) {
                     throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credenciales incorrectas.");
                 }
-                log.debug("HASH OK, llamando reenviarCodigo...");
-                // Llamar reenviarCodigo en transacción separada
-                reenviarCodigo(correo);
+                log.debug("HASH OK, enviando código 2FA...");
+                // El código ya fue generado en Oracle — solo enviamos el correo en background
+                enviarCodigoAsync(correo, (String) res.get("P_CODIGO"));
             }
             default -> throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Error interno.");
-        }
-    }
-
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public void reenviarCodigoInterno(String correo) {
-        Map<String, Object> res = authRepo.reenviarCodigo(correo);
-        log.debug("REENVIAR MAPA: {}", res);
-
-        switch (toInt(res.get("P_RESULTADO"))) {
-            case 0  -> enviarCodigo(correo, (String) res.get("P_MENSAJE"));
-            default -> throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Error al generar código 2FA.");
         }
     }
 
@@ -125,13 +116,11 @@ public class AuthService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void reenviarCodigo(String correo) {
-
         Map<String, Object> res = authRepo.reenviarCodigo(correo);
-
         switch (toInt(res.get("P_RESULTADO"))) {
-            case 0  -> enviarCodigo(correo, (String) res.get("P_MENSAJE"));
+            case 0  -> enviarCodigoAsync(correo, (String) res.get("P_MENSAJE"));
             case 1  -> throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Correo no registrado.");
-            default -> throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Error interno.");
+            default -> throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Error al generar código 2FA.");
         }
     }
 
@@ -145,7 +134,7 @@ public class AuthService {
         Map<String, Object> res = authRepo.recuperarContrasena(correo);
 
         switch (toInt(res.get("P_RESULTADO"))) {
-            case 0  -> enviarLinkRecuperacion(correo, (String) res.get("P_TOKEN"));
+            case 0  -> enviarLinkRecuperacionAsync(correo, (String) res.get("P_TOKEN"));
             case 1  -> throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No existe una cuenta con ese correo.");
             default -> throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Error interno.");
         }
@@ -188,10 +177,13 @@ public class AuthService {
     }
 
     // ============================================
-    // ENVÍO DE EMAIL — Código 2FA
+    // ENVÍO ASYNC — Código 2FA
+    // @Async hace que Spring lo ejecute en un thread separado,
+    // el endpoint responde de inmediato sin esperar el SMTP.
     // ============================================
 
-    private void enviarCodigo(String destinatario, String codigo) {
+    @Async
+    public void enviarCodigoAsync(String destinatario, String codigo) {
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
@@ -205,16 +197,19 @@ public class AuthService {
                     "Ingresa el siguiente código para continuar."
             ), true);
             mailSender.send(message);
+            log.debug("Código 2FA enviado a {}", destinatario);
         } catch (MessagingException | java.io.UnsupportedEncodingException e) {
-            throw new RuntimeException("Error al enviar correo: " + e.getMessage(), e);
+            // Log del error pero no lanza excepción (el request ya respondió)
+            log.error("Error al enviar código 2FA a {}: {}", destinatario, e.getMessage());
         }
     }
 
     // ============================================
-    // ENVÍO DE EMAIL — Link de recuperación
+    // ENVÍO ASYNC — Link de recuperación
     // ============================================
 
-    private void enviarLinkRecuperacion(String destinatario, String token) {
+    @Async
+    public void enviarLinkRecuperacionAsync(String destinatario, String token) {
         String link = frontendUrl + "/reset-password?token=" + token;
         try {
             MimeMessage message = mailSender.createMimeMessage();
@@ -224,8 +219,9 @@ public class AuthService {
             helper.setSubject("Recupera tu contraseña — Corredor Azul");
             helper.setText(buildEmailRecuperacionHtml(link), true);
             mailSender.send(message);
+            log.debug("Link de recuperación enviado a {}", destinatario);
         } catch (MessagingException | java.io.UnsupportedEncodingException e) {
-            throw new RuntimeException("Error al enviar correo: " + e.getMessage(), e);
+            log.error("Error al enviar link de recuperación a {}: {}", destinatario, e.getMessage());
         }
     }
 

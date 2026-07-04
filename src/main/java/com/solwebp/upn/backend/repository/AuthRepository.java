@@ -57,6 +57,21 @@ public class AuthRepository {
                 ));
     }
 
+    // SP unificado: valida usuario + genera código 2FA en un solo viaje a Oracle
+    public Map<String, Object> loginYGenerarCodigo(String correo) {
+        return new SimpleJdbcCall(jdbc)
+                .withProcedureName("SP_LOGIN_Y_GENERAR_CODIGO")
+                .withoutProcedureColumnMetaDataAccess()
+                .declareParameters(
+                        new SqlParameter   ("P_CORREO",     Types.VARCHAR),
+                        new SqlOutParameter("P_RESULTADO",  Types.NUMERIC),
+                        new SqlOutParameter("P_MENSAJE",    Types.VARCHAR),
+                        new SqlOutParameter("P_HASH",       Types.VARCHAR),
+                        new SqlOutParameter("P_CODIGO",     Types.VARCHAR)
+                )
+                .execute(Map.of("P_CORREO", correo));
+    }
+
     public Map<String, Object> verificar2FA(String correo, String codigo) {
         return sp("SP_VERIFICAR_2FA").execute(Map.of(
                 "P_CORREO", correo,

@@ -2,6 +2,7 @@ package com.solwebp.upn.backend.config;
 
 import com.solwebp.upn.backend.util.AuditoriaContextFilter;
 import com.solwebp.upn.backend.util.JwtFilter;
+import com.solwebp.upn.backend.util.RateLimitFilter;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,12 +24,16 @@ import java.util.List;
 @EnableMethodSecurity
 public class SecurityConfig {
 
-    private final JwtFilter jwtFilter;
+    private final JwtFilter              jwtFilter;
     private final AuditoriaContextFilter auditoriaContextFilter;
+    private final RateLimitFilter        rateLimitFilter;
 
-    public SecurityConfig(JwtFilter jwtFilter, AuditoriaContextFilter auditoriaContextFilter) {
-        this.jwtFilter = jwtFilter;
+    public SecurityConfig(JwtFilter jwtFilter,
+                          AuditoriaContextFilter auditoriaContextFilter,
+                          RateLimitFilter rateLimitFilter) {
+        this.jwtFilter             = jwtFilter;
         this.auditoriaContextFilter = auditoriaContextFilter;
+        this.rateLimitFilter       = rateLimitFilter;
     }
 
     @Bean
@@ -51,6 +56,13 @@ public class SecurityConfig {
     public FilterRegistrationBean<AuditoriaContextFilter> auditoriaContextFilterRegistration(
             AuditoriaContextFilter filter) {
         FilterRegistrationBean<AuditoriaContextFilter> bean = new FilterRegistrationBean<>(filter);
+        bean.setEnabled(false);
+        return bean;
+    }
+
+    @Bean
+    public FilterRegistrationBean<RateLimitFilter> rateLimitFilterRegistration(RateLimitFilter filter) {
+        FilterRegistrationBean<RateLimitFilter> bean = new FilterRegistrationBean<>(filter);
         bean.setEnabled(false);
         return bean;
     }
@@ -80,9 +92,10 @@ public class SecurityConfig {
                 .requestMatchers("/api/v1/admin/**").hasAuthority("Administrador")
                 .anyRequest().authenticated()
             )
-            // Orden importa: primero autentica el JWT, luego setea el contexto
-            // de auditoría en Oracle con el id_usuario ya resuelto del token.
-            .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+            // Orden: rate limit primero (rechaza antes de procesar nada),
+            // luego JWT, luego auditoría.
+            .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
+            .addFilterBefore(jwtFilter, RateLimitFilter.class)
             .addFilterAfter(auditoriaContextFilter, JwtFilter.class);
 
         return http.build();

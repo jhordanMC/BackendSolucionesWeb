@@ -5,12 +5,13 @@ import java.sql.DriverManager;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableAsync;
 
 @SpringBootApplication
+@EnableAsync 
 public class BackendApplication {
 
 	public static void main(String[] args) {
-		// 🔥 PRUEBA DE CONEXIÓN ORACLE (ANTES DE SPRING BOOT)
         try {
             String url = "jdbc:oracle:thin:@jhordancloud_high?TNS_ADMIN=D:/wallet";
             String user = "ADMIN";
